@@ -2,8 +2,8 @@ import type { Metadata } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Data Augmented BI Copilot",
-  description: "Connect a PostgreSQL or MySQL database and generate BI dashboards with natural language.",
+  title: "Executive Command Centre · Secure BI Copilot",
+  description: "Tenant-scoped, role-aware BI dashboards generated from natural-language questions.",
 };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
