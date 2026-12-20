@@ -18,4 +18,5 @@ if os.getenv("TEST_DATABASE_URL"):
     os.environ["DATABASE_URL"] = os.environ["TEST_DATABASE_URL"]
     os.environ["ANALYTICS_DATABASE_URL"] = os.getenv("TEST_ANALYTICS_DATABASE_URL", os.environ["TEST_DATABASE_URL"])
     os.environ["DEMO_ACCOUNTS_ENABLED"] = "true"
+    os.environ["SELF_REGISTRATION_ENABLED"] = "true"
     os.environ["OPENAI_API_KEY"] = "test-key-not-used"

@@ -84,6 +84,29 @@ def test_model_sql_only_sees_the_callers_tenant(monkeypatch, owner, connection_k
     assert rows == [{"n": owner_scalar(owner, expected_sql, t=NORTHSTAR)}]
 
 
+def test_result_rows_are_capped_while_streaming(monkeypatch) -> None:
+    from app.config import get_settings
+    from app.db import run_tenant_query
+    from app.sql_guard import enforce_policy
+
+    monkeypatch.setattr(get_settings(), "max_query_rows", 5)
+    scoped = enforce_policy("SELECT customer_name FROM customers", {"customers"}, 500)
+
+    assert len(run_tenant_query(scoped, NORTHSTAR)) == 5
+
+
+def test_oversized_results_are_rejected_not_buffered(monkeypatch) -> None:
+    from app.config import get_settings
+    from app.db import ResultTooLargeError, run_tenant_query
+    from app.sql_guard import enforce_policy
+
+    monkeypatch.setattr(get_settings(), "max_result_bytes", 2_000)
+    scoped = enforce_policy("SELECT string_agg(customer_name, ',') AS names FROM customers", {"customers"}, 500)
+
+    with pytest.raises(ResultTooLargeError):
+        run_tenant_query(scoped, NORTHSTAR)
+
+
 def test_reader_role_fails_closed_and_cannot_read_identity_tables() -> None:
     reader = create_engine(os.environ["TEST_ANALYTICS_DATABASE_URL"])
     try:
@@ -181,6 +204,27 @@ def test_register_company_creates_an_isolated_tenant(client) -> None:
         },
     )
     assert duplicate.status_code == 409
+
+
+def test_register_company_is_refused_when_disabled(client, monkeypatch) -> None:
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "self_registration_enabled", False)
+    response = client.post(
+        "/api/auth/register",
+        json={
+            "company_name": "Closed Co",
+            "display_name": "Cy Closed",
+            "email": "cy@closed.example.test",
+            "password": "Password!123",
+        },
+    )
+
+    assert response.status_code == 403
+
+
+def test_meta_reports_whether_registration_is_open(client) -> None:
+    assert client.get("/api/meta").json()["self_registration_enabled"] is True
 
 
 def test_sign_in_is_rate_limited(client, monkeypatch) -> None:

@@ -179,10 +179,37 @@ def test_production_requires_a_real_auth_secret() -> None:
     with pytest.raises(ValueError, match="DEMO_ACCOUNTS_ENABLED"):
         Settings(_env_file=None, app_env="production", auth_secret="x" * 40, demo_accounts_enabled=True)
 
-    assert (
-        Settings(_env_file=None, app_env="production", auth_secret="x" * 40, demo_accounts_enabled=False).signing_secret
-        == b"x" * 40
+    with pytest.raises(ValueError, match="ANALYTICS_DATABASE_URL"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            auth_secret="x" * 40,
+            demo_accounts_enabled=False,
+            analytics_database_url=None,
+        )
+    with pytest.raises(ValueError, match="ANALYTICS_DATABASE_URL"):
+        Settings(
+            _env_file=None,
+            app_env="production",
+            auth_secret="x" * 40,
+            demo_accounts_enabled=False,
+            database_url="postgresql+psycopg://owner@db/app",
+            analytics_database_url="postgresql+psycopg://owner@db/app",
+        )
+
+    production = Settings(
+        _env_file=None,
+        app_env="production",
+        auth_secret="x" * 40,
+        demo_accounts_enabled=False,
+        database_url="postgresql+psycopg://owner@db/app",
+        analytics_database_url="postgresql+psycopg://reader@db/app",
     )
+    assert production.signing_secret == b"x" * 40
+
+
+def test_self_registration_is_off_by_default() -> None:
+    assert Settings.model_fields["self_registration_enabled"].default is False
 
 
 def test_cors_origins_are_split_from_one_setting() -> None:

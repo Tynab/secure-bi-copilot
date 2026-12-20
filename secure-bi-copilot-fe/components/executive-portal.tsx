@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Building2, CircleAlert, Database, LogOut, ShieldCheck, Sparkles, Workflow } from "lucide-react";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { ApiError, api, errorMessage } from "@/lib/api";
 import { clearToken, saveToken, useSession } from "@/lib/session";
 import { isAdmin, type SecureDashboardResponse, type User } from "@/lib/types";
@@ -28,9 +28,26 @@ export function ExecutivePortal() {
 }
 
 function AuthGate({ notice, onAuthenticated }: { notice: string | null; onAuthenticated: (token: string) => void }) {
+  const [registrationOpen, setRegistrationOpen] = useState(false);
   const [registering, setRegistering] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // "Register company" is shown only when the API allows self-service sign-up.
+  useEffect(() => {
+    let active = true;
+    api
+      .meta()
+      .then((meta) => {
+        if (active) setRegistrationOpen(meta.self_registration_enabled);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const signingUp = registrationOpen && registering;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -40,7 +57,7 @@ function AuthGate({ notice, onAuthenticated }: { notice: string | null; onAuthen
     setError(null);
     setBusy(true);
     try {
-      const response = registering
+      const response = signingUp
         ? await api.register(String(form.get("company")), String(form.get("name")), email, password)
         : await api.login(email, password);
       onAuthenticated(response.access_token);
@@ -65,16 +82,18 @@ function AuthGate({ notice, onAuthenticated }: { notice: string | null; onAuthen
           <h1 className="mt-2 text-3xl font-semibold tracking-tight text-[#17213b]">Executive Command Centre</h1>
           <p className="mt-3 text-sm leading-6 text-[#64748b]">Secure BI access for company leaders and authorized teams.</p>
         </div>
-        <div className="mt-7 grid grid-cols-2 rounded-xl bg-[#f4f6fb] p-1 text-sm font-semibold">
-          <button className={tabClass(!registering)} onClick={() => setRegistering(false)} type="button">
-            Sign in
-          </button>
-          <button className={tabClass(registering)} onClick={() => setRegistering(true)} type="button">
-            Register company
-          </button>
-        </div>
+        {registrationOpen && (
+          <div className="mt-7 grid grid-cols-2 rounded-xl bg-[#f4f6fb] p-1 text-sm font-semibold">
+            <button className={tabClass(!registering)} onClick={() => setRegistering(false)} type="button">
+              Sign in
+            </button>
+            <button className={tabClass(registering)} onClick={() => setRegistering(true)} type="button">
+              Register company
+            </button>
+          </div>
+        )}
         <form className="mt-5 space-y-3" onSubmit={submit}>
-          {registering && (
+          {signingUp && (
             <>
               <input name="company" required minLength={2} maxLength={120} placeholder="Company name" className="field" />
               <input name="name" required minLength={2} maxLength={120} placeholder="Your full name" className="field" />
@@ -84,7 +103,7 @@ function AuthGate({ notice, onAuthenticated }: { notice: string | null; onAuthen
           <input
             name="password"
             type="password"
-            autoComplete={registering ? "new-password" : "current-password"}
+            autoComplete={signingUp ? "new-password" : "current-password"}
             minLength={8}
             maxLength={200}
             required
@@ -95,7 +114,7 @@ function AuthGate({ notice, onAuthenticated }: { notice: string | null; onAuthen
             disabled={busy}
             className="mt-2 w-full rounded-xl bg-[#536be8] py-3 text-sm font-semibold text-[#ffffff] shadow-[0_10px_20px_rgba(83,107,232,.22)]"
           >
-            {busy ? "Please wait…" : registering ? "Create company workspace" : "Sign in securely"}
+            {busy ? "Please wait…" : signingUp ? "Create company workspace" : "Sign in securely"}
           </button>
         </form>
         {(error ?? notice) && (

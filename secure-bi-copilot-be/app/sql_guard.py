@@ -89,8 +89,6 @@ ALLOWED_ANONYMOUS_FUNCTIONS = {
     "btrim",
     "ltrim",
     "rtrim",
-    "lpad",
-    "rpad",
     "replace",
     "translate",
     "string_agg",
@@ -148,6 +146,12 @@ ALLOWED_ANONYMOUS_FUNCTIONS = {
     "current_date",
 }
 FORBIDDEN_FUNCTION_NAMES = {
+    # Functions that can build arbitrarily large values or row sets from a tiny query.
+    "repeat",
+    "lpad",
+    "rpad",
+    "generate_series",
+    "array_fill",
     "set_config",
     "current_setting",
     "dblink",
@@ -176,19 +180,30 @@ def _is_anonymous(node: exp.Func) -> bool:
     return type(node).__name__.startswith("Anonymous")
 
 
-def _function_name(node: exp.Func) -> str:
+def _function_names(node: exp.Func) -> set[str]:
+    """Every name a function node can go by.
+
+    sqlglot maps many PostgreSQL functions to generic classes (``LPAD`` becomes
+    ``Pad``), and the mapping changes between releases, so the class name, its
+    SQL name and the name rendered back for PostgreSQL are all checked.
+    """
+    names = {node.key.lower(), node.sql_name().lower()}
     if _is_anonymous(node):
-        return str(node.this if isinstance(node.this, str) else node.name).lower()
-    return node.sql_name().lower()
+        names.add(str(node.this if isinstance(node.this, str) else node.name).lower())
+    rendered = node.sql(dialect=DIALECT).split("(", 1)[0].strip().lower()
+    if rendered:
+        names.add(rendered)
+    return names
 
 
 def _check_functions(expression: exp.Expression) -> None:
     for node in expression.find_all(exp.Func):
-        name = _function_name(node)
-        if name.startswith("pg_") or name in FORBIDDEN_FUNCTION_NAMES:
-            raise UnsafeQueryError(f"Function {name} is not allowed")
-        if _is_anonymous(node) and name not in ALLOWED_ANONYMOUS_FUNCTIONS:
-            raise UnsafeQueryError(f"Function {name} is not allowed")
+        names = _function_names(node)
+        blocked = sorted(name for name in names if name.startswith("pg_") or name in FORBIDDEN_FUNCTION_NAMES)
+        if blocked:
+            raise UnsafeQueryError(f"Function {blocked[0]} is not allowed")
+        if _is_anonymous(node) and not names & ALLOWED_ANONYMOUS_FUNCTIONS:
+            raise UnsafeQueryError(f"Function {min(names)} is not allowed")
 
 
 def _check_parameters(expression: exp.Expression) -> None:
