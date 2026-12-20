@@ -30,6 +30,7 @@ export type MetaResponse = {
   model: string;
   copilot_mode: "openai";
   llm_configured: boolean;
+  self_registration_enabled: boolean;
 };
 
 export type ManagedDataSource = {

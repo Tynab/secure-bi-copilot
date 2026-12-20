@@ -89,8 +89,6 @@ ALLOWED_ANONYMOUS_FUNCTIONS = {
     "btrim",
     "ltrim",
     "rtrim",
-    "lpad",
-    "rpad",
     "replace",
     "translate",
     "string_agg",
@@ -148,6 +146,12 @@ ALLOWED_ANONYMOUS_FUNCTIONS = {
     "current_date",
 }
 FORBIDDEN_FUNCTION_NAMES = {
+    # Functions that can build arbitrarily large values or row sets from a tiny query.
+    "repeat",
+    "lpad",
+    "rpad",
+    "generate_series",
+    "array_fill",
     "set_config",
     "current_setting",
     "dblink",

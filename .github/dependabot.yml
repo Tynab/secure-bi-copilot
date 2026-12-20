@@ -17,6 +17,11 @@ updates:
     directory: /secure-bi-copilot-fe
     schedule:
       interval: weekly
+    ignore:
+      # typescript-eslint (via eslint-config-next) supports TypeScript 5.x only;
+      # TypeScript 7 broke `npm run lint`. Lift this once typescript-eslint supports 7.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
     groups:
       npm-security:
         applies-to: security-updates

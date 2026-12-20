@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from decimal import Decimal
 from functools import lru_cache
 from typing import Any
@@ -33,13 +34,26 @@ def _json_value(value: Any) -> Any:
     return float(value) if isinstance(value, Decimal) else value
 
 
+class ResultTooLargeError(ValueError):
+    """The query result is larger than MAX_RESULT_BYTES."""
+
+
+def _row_size(row: dict[str, Any]) -> int:
+    return len(json.dumps(row, default=str, ensure_ascii=False).encode())
+
+
 def run_tenant_query(sql: str, tenant_id: str) -> list[dict[str, Any]]:
     """Run validated SQL in a read-only transaction bound to one tenant.
 
     ``app.tenant_id`` drives row-level security for the reader role, and the
     statement timeout stops runaway queries. Both settings are transaction-local.
+    Rows are streamed from a server-side cursor and counted as they arrive, so a
+    wide or long result is stopped at MAX_QUERY_ROWS / MAX_RESULT_BYTES instead
+    of being buffered whole in the API process.
     """
     settings = get_settings()
+    rows: list[dict[str, Any]] = []
+    total_bytes = 0
     with analytics_engine().connect() as connection, connection.begin():
         connection.exec_driver_sql("SET TRANSACTION READ ONLY")
         connection.execute(
@@ -48,6 +62,20 @@ def run_tenant_query(sql: str, tenant_id: str) -> list[dict[str, Any]]:
             ),
             {"tenant_id": tenant_id, "timeout": str(settings.query_timeout_seconds * 1000)},
         )
-        result = connection.execute(text(sql), {"tenant_id": tenant_id})
-        rows = result.mappings().fetchmany(settings.max_query_rows)
-    return [{key: _json_value(value) for key, value in row.items()} for row in rows]
+        result = connection.execution_options(stream_results=True, max_row_buffer=100).execute(
+            text(sql), {"tenant_id": tenant_id}
+        )
+        try:
+            for mapping in result.mappings():
+                row = {key: _json_value(value) for key, value in mapping.items()}
+                total_bytes += _row_size(row)
+                if total_bytes > settings.max_result_bytes:
+                    raise ResultTooLargeError(
+                        "The query result is too large; aggregate the data or select fewer columns and rows"
+                    )
+                rows.append(row)
+                if len(rows) >= settings.max_query_rows:
+                    break
+        finally:
+            result.close()
+    return rows

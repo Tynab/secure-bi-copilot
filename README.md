@@ -22,7 +22,9 @@ enforces tenant isolation and role permissions, and the answer is grounded only 
    `payroll` through their parent), and a row limit is applied. A model cannot widen the tenant scope
    by writing its own filter.
 4. **Execution** – the query runs as `secure_bi_reader` in a read-only transaction with a statement
-   timeout. PostgreSQL row-level security limits that role to `app.tenant_id`, so isolation holds
+   timeout. Rows are streamed from a server-side cursor and stop at `MAX_QUERY_ROWS` or
+   `MAX_RESULT_BYTES`, and functions that can build huge values (`repeat`, `lpad`,
+   `generate_series`, …) are rejected. PostgreSQL row-level security limits that role to `app.tenant_id`, so isolation holds
    even if the guard were bypassed. Failed SQL goes back to the model for up to two repairs.
 5. **Grounded answer + audit** – the model writes the summary from the rows; the outcome, repair
    count, row count and tables read are written to `copilot_audit_events`.
@@ -55,6 +57,7 @@ security, the `secure_bi_reader` role and demo data for two tenants (Northstar R
 Outdoor). Each tenant has one user per role, named `<role>.<tenant>@example.test`, for example
 `tenant_admin.northstar@example.test` or `hr_manager.bluepeak@example.test`. With
 `DEMO_ACCOUNTS_ENABLED=true` (set in Compose) they all sign in with the password `Demo!2026`.
+"Register company" is hidden unless `SELF_REGISTRATION_ENABLED=true`.
 
 To start again from an empty database: `docker compose down --volumes`.
 
@@ -104,16 +107,16 @@ Backend settings come from environment variables (see `secure-bi-copilot-be/.env
 
 | Variable | Default | Purpose |
 | --- | --- | --- |
-| `APP_ENV` | `development` | `production` requires `AUTH_SECRET` and forbids demo accounts |
+| `APP_ENV` | `development` | `production` requires `AUTH_SECRET` and a separate `ANALYTICS_DATABASE_URL`, and forbids demo accounts |
 | `AUTH_SECRET` | – | HMAC key for session tokens, 32+ random characters (`openssl rand -hex 32`) |
 | `OPENAI_API_KEY`, `OPENAI_MODEL` | –, `gpt-5-mini` | Model used by the DAG |
 | `DATABASE_URL` | owner role | Auth, audit and start-up migration |
-| `ANALYTICS_DATABASE_URL` | `DATABASE_URL` | Read-only role for model SQL (use `secure_bi_reader`) |
+| `ANALYTICS_DATABASE_URL` | `DATABASE_URL` in development | Read-only role for model SQL (`secure_bi_reader`); required in production |
 | `REDIS_URL` | `redis://redis:6379/0` | Shared rate limits; empty uses a per-process fallback |
 | `FRONTEND_ORIGIN` | localhost:3000 | Comma-separated CORS origins |
 | `DEMO_ACCOUNTS_ENABLED` | `false` | Give seeded `@example.test` users the demo password |
-| `SELF_REGISTRATION_ENABLED` | `true` | Allow "Register company" |
-| `MAX_QUERY_ROWS`, `QUERY_TIMEOUT_SECONDS` | `500`, `20` | Row cap and statement timeout |
+| `SELF_REGISTRATION_ENABLED` | `false` | Show and allow "Register company" (no email verification) |
+| `MAX_QUERY_ROWS`, `MAX_RESULT_BYTES`, `QUERY_TIMEOUT_SECONDS` | `500`, `2000000`, `20` | Row cap, result size cap and statement timeout |
 | `API_RATE_LIMIT_PER_MINUTE`, `AUTH_RATE_LIMIT_PER_MINUTE`, `LLM_RATE_LIMIT_PER_MINUTE` | `60`, `10`, `10` | Quotas |
 
 Frontend: `NEXT_PUBLIC_API_BASE_URL` and `NEXT_PUBLIC_SHOW_DEMO_LOGIN` (both inlined at build time).
@@ -125,6 +128,8 @@ This is a teaching and portfolio project. Things to add before production use:
 - Session tokens live in `localStorage` and cannot be revoked before they expire (8 hours). An
   HttpOnly cookie session with server-side revocation would be stronger.
 - Invited users get a password chosen by the administrator; a one-time invitation link is better.
+- "Register company" does not verify the email address. Keep `SELF_REGISTRATION_ENABLED=false`
+  unless sign-up is limited some other way, or add email verification first.
 - Sign-in rate limiting uses the client IP seen by the API. Behind a proxy, configure trusted proxy
   headers so the real client IP is used.
 - Prompt screening is pattern based. The SQL guard, role catalog and row-level security are the real

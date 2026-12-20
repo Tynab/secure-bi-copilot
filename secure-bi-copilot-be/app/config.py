@@ -29,6 +29,9 @@ class Settings(BaseSettings):
     openai_max_retries: int = 1
 
     max_query_rows: int = 500
+    # Upper bound on the JSON size of one query result. Larger results are
+    # rejected (and sent back to the model to aggregate) instead of filling memory.
+    max_result_bytes: int = 2_000_000
     query_timeout_seconds: int = 20
 
     # Owner connection: authentication, audit and the start-up migration.
@@ -43,7 +46,9 @@ class Settings(BaseSettings):
     token_ttl_seconds: int = 60 * 60 * 8
     # Seeded @example.test users get the shared demo password on start-up.
     demo_accounts_enabled: bool = False
-    self_registration_enabled: bool = True
+    # "Register company" creates a tenant without email verification, so it is
+    # off unless explicitly enabled (local demos, closed pilots).
+    self_registration_enabled: bool = False
 
     # HTTP protection and LLM spend protection are intentionally independent.
     api_rate_limit_per_minute: int = 60
@@ -64,8 +69,12 @@ class Settings(BaseSettings):
                 raise ValueError("AUTH_SECRET must be a random value of at least 32 characters in production")
             if self.demo_accounts_enabled:
                 raise ValueError("DEMO_ACCOUNTS_ENABLED must be false in production")
-        if self.max_query_rows < 1 or self.query_timeout_seconds < 1:
-            raise ValueError("MAX_QUERY_ROWS and QUERY_TIMEOUT_SECONDS must be positive")
+            # Model SQL must run as the least-privilege reader with row-level
+            # security, never as the owner, so the SQL guard is not the only layer.
+            if not self.analytics_database_url or self.analytics_database_url == self.database_url:
+                raise ValueError("ANALYTICS_DATABASE_URL must point at the read-only reader role in production")
+        if self.max_query_rows < 1 or self.query_timeout_seconds < 1 or self.max_result_bytes < 1:
+            raise ValueError("MAX_QUERY_ROWS, MAX_RESULT_BYTES and QUERY_TIMEOUT_SECONDS must be positive")
         return self
 
     @property

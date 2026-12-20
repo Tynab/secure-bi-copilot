@@ -143,6 +143,7 @@ class MetaResponse(BaseModel):
     model: str
     copilot_mode: Literal["openai"]
     llm_configured: bool
+    self_registration_enabled: bool
 
 
 def actor_payload(actor: Actor) -> dict:
@@ -221,4 +222,5 @@ def meta() -> MetaResponse:
         model=settings.openai_model,
         copilot_mode="openai",
         llm_configured=bool(settings.openai_api_key),
+        self_registration_enabled=settings.self_registration_enabled,
     )
