@@ -1,0 +1,70 @@
+# Local demo stack: PostgreSQL (schema + seed), Redis, API and web app.
+#   cp .env.example .env   # set the two database passwords (required) and OPENAI_API_KEY
+#   docker compose up --build
+name: secure-bi-copilot
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: secure_bi
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: secure_bi_demo
+      SECURE_BI_READER_PASSWORD: ${SECURE_BI_READER_PASSWORD}
+    volumes:
+      - ./secure-bi-copilot-be/db/init:/docker-entrypoint-initdb.d:ro
+      - postgres-data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U secure_bi -d secure_bi_demo"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  backend:
+    build:
+      context: ./secure-bi-copilot-be
+      target: runtime
+    environment:
+      APP_ENV: development
+      AUTH_SECRET: ${AUTH_SECRET:-}
+      DEMO_ACCOUNTS_ENABLED: "true"
+      OPENAI_API_KEY: ${OPENAI_API_KEY:-}
+      OPENAI_MODEL: ${OPENAI_MODEL:-gpt-5-mini}
+      FRONTEND_ORIGIN: http://localhost:3000,http://127.0.0.1:3000
+      DATABASE_URL: postgresql+psycopg://secure_bi:${POSTGRES_PASSWORD}@postgres:5432/secure_bi_demo
+      ANALYTICS_DATABASE_URL: postgresql+psycopg://secure_bi_reader:${SECURE_BI_READER_PASSWORD}@postgres:5432/secure_bi_demo
+      REDIS_URL: redis://redis:6379/0
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:8000:8000"
+
+  frontend:
+    build:
+      context: ./secure-bi-copilot-fe
+      args:
+        NEXT_PUBLIC_API_BASE_URL: http://localhost:8000
+        NEXT_PUBLIC_SHOW_DEMO_LOGIN: "true"
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3000:3000"
+
+volumes:
+  postgres-data:

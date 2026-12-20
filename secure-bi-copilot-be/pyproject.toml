@@ -1,0 +1,26 @@
+[project]
+name = "secure-bi-copilot-backend"
+version = "0.2.0"
+description = "FastAPI backend for the Secure Enterprise BI Copilot"
+requires-python = ">=3.12"
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "RUF"]
+ignore = [
+    "E501",   # Long SQL and catalog strings; ruff format handles code layout.
+    "S105",   # Demo password constant is intentional and documented.
+    "S608",   # SQL is built from vetted identifiers, never from user input.
+    "RUF001", # Vietnamese text in user-facing strings.
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S105", "S106"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+markers = ["integration: needs TEST_DATABASE_URL pointing at a seeded PostgreSQL database"]
