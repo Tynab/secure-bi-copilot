@@ -1,0 +1,69 @@
+@import "tailwindcss";
+
+:root {
+  color-scheme: light;
+  --background: #f4f7ff;
+  --panel: #fff;
+  --panel-2: #f8faff;
+  --line: #e4eaf5;
+  --text: #17213b;
+  --muted: #71809c;
+  --gold: #5b6eea;
+  --cyan: #5b6eea;
+  --blue: #6688f3;
+  --rose: #ee7f9c;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  background: radial-gradient(circle at 50% -10%, #ced8ff 0, #f7f9ff 38%, #edf2ff 100%);
+  color: var(--text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  letter-spacing: 0;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+button:disabled,
+input:disabled,
+select:disabled,
+textarea:disabled {
+  cursor: not-allowed;
+  opacity: 0.65;
+}
+
+.field {
+  width: 100%;
+  border: 1px solid #d7e0f0;
+  border-radius: 0.75rem;
+  background: #fff;
+  color: #17213b;
+  padding: 0.75rem 0.875rem;
+  font-size: 0.875rem;
+  outline: none;
+}
+.field:focus { border-color: #7c8ff5; box-shadow: 0 0 0 4px #e8edff; }
+.field::placeholder { color: #94a3b8; }
+
+.scrollbar-thin {
+  scrollbar-color: #394252 transparent;
+  scrollbar-width: thin;
+}
+
+/* Shared light executive-dashboard theme, matching project 18.2. */
+[class*="#151922"], [class*="#111721"], [class*="#121720"], [class*="#0f131a"] { background-color: #fff !important; }
+[class*="#2d3544"], [class*="#30394a"], [class*="#334052"] { border-color: #e3e9f5 !important; }
+[class*="text-white"], [class*="#f5f7fb"] { color: #17213b !important; }
+[class*="#9aa4b2"], [class*="#cbd3de"] { color: #71809c !important; }
+[class*="#63d5ca"] { color: #536be8 !important; }
+button[class*="#63d5ca"] { background: #536be8 !important; color: white !important; border-radius: 10px; box-shadow: 0 8px 18px rgba(83,107,232,.18); }
+main { max-width: 1540px; margin: 26px auto; border: 1px solid #dfe7f7; border-radius: 18px; background: rgba(255,255,255,.72); box-shadow: 0 24px 70px rgba(49,72,135,.16); }
